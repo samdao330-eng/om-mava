@@ -6,6 +6,9 @@ Any step failing exits non-zero with the reason, so the job goes red before a bu
 """
 import os, subprocess, sys, time
 
+sys.stdout.reconfigure(encoding="utf-8", errors="replace")   # -I ignores PYTHONIOENCODING; CI console is cp1252
+sys.stderr.reconfigure(encoding="utf-8", errors="replace")
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 APP = os.path.dirname(HERE)
 sys.path.insert(0, APP)
