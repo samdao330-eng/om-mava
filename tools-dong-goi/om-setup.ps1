@@ -27,13 +27,20 @@ function Add-UserPath($dir) {
 }
 function Have($cmd) { [bool](Get-Command $cmd -ErrorAction SilentlyContinue) }
 function Check-Sha($file, $want) {
-  $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower()
+  # .NET directly: Get-FileHash / Expand-Archive live in script modules that fail to load on some machines
+  $s = [IO.File]::OpenRead($file)
+  try { $got = -join ([Security.Cryptography.SHA256]::Create().ComputeHash($s) | ForEach-Object { $_.ToString('x2') }) }
+  finally { $s.Close() }
   if ($got -ne $want.ToLower()) { Remove-Item -Force $file; throw "Sai mã SHA-256: $file — bỏ, không cài" }
 }
 function Get-Text($url) {
   # Windows PowerShell 5.1 returns bytes, not text, for application/octet-stream (BtbN's checksums.sha256)
   $c = (Invoke-WebRequest -UseBasicParsing -Uri $url).Content
   if ($c -is [byte[]]) { [Text.Encoding]::UTF8.GetString($c) } else { $c }
+}
+function Expand-Zip($zip, $dest) {
+  Add-Type -AssemblyName System.IO.Compression.FileSystem
+  [IO.Compression.ZipFile]::ExtractToDirectory($zip, $dest)
 }
 function Node-Major { try { [int]((& node -v) -replace '^v(\d+).*', '$1') } catch { 0 } }
 
@@ -54,7 +61,7 @@ if (-not (Have ffmpeg) -or -not (Have ffprobe)) {
   Check-Sha $zip $sum
   $tmp = Join-Path $env:TEMP 'om-ffmpeg'
   Remove-Item -Recurse -Force $tmp, "$Tools\ffmpeg" -ErrorAction SilentlyContinue
-  Expand-Archive -LiteralPath $zip -DestinationPath $tmp
+  Expand-Zip $zip $tmp
   Move-Item (Get-ChildItem $tmp -Directory | Select-Object -First 1).FullName "$Tools\ffmpeg"
   Remove-Item -Recurse -Force $tmp, $zip
   Add-UserPath "$Tools\ffmpeg\bin"
@@ -70,7 +77,7 @@ if ((Node-Major) -lt 20) {
   Check-Sha $zip $sum
   $tmp = Join-Path $env:TEMP 'om-node'
   Remove-Item -Recurse -Force $tmp, "$Tools\node" -ErrorAction SilentlyContinue
-  Expand-Archive -LiteralPath $zip -DestinationPath $tmp
+  Expand-Zip $zip $tmp
   Move-Item (Get-ChildItem $tmp -Directory | Select-Object -First 1).FullName "$Tools\node"
   Remove-Item -Recurse -Force $tmp, $zip
   Add-UserPath "$Tools\node"
@@ -95,7 +102,7 @@ Say 'Tăng tốc GPU nếu máy có card hợp (bỏ qua nếu không)'
 & $py -m lib.accel_setup --json | Out-Null
 if ($LASTEXITCODE) { Warn 'accel_setup lỗi — OM vẫn chạy bằng CPU.' }
 
-if (-not (Test-Path .env)) { Copy-Item .env.example .env }
+if (-not (Test-Path .env) -and (Test-Path .env.example)) { Copy-Item .env.example .env }
 
 Say 'Remotion (dựng chữ/caption)'
 Push-Location remotion-composer

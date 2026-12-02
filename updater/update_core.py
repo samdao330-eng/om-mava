@@ -363,6 +363,7 @@ def run_setup(install_dir, say):
     check_install_dir(install_dir)
     say("Cài công cụ và thư viện (om-setup) …")
     env = dict(os.environ, PATH=tool_paths(), NONINTERACTIVE="1", PYTHONIOENCODING="utf-8")
+    env.pop("PSModulePath", None)   # inherited from PowerShell 7 it hides Windows PowerShell's own modules
     if IS_WIN:
         cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                os.path.join(install_dir, "om-setup.ps1")]
