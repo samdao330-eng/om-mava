@@ -363,7 +363,12 @@ def run_setup(install_dir, say):
     check_install_dir(install_dir)
     say("Cài công cụ và thư viện (om-setup) …")
     env = dict(os.environ, PATH=tool_paths(), NONINTERACTIVE="1", PYTHONIOENCODING="utf-8")
-    env.pop("PSModulePath", None)   # inherited from PowerShell 7 it hides Windows PowerShell's own modules
+    if IS_WIN:   # Windows PowerShell 5.1's own module folders only: PowerShell 7 paths (inherited or machine-wide)
+        sysroot = os.environ.get("SystemRoot", r"C:\Windows")   # make it load 7's modules, which fail
+        env["PSModulePath"] = os.pathsep.join([
+            os.path.join(os.path.expanduser("~"), "Documents", "WindowsPowerShell", "Modules"),
+            os.path.join(os.environ.get("ProgramFiles", r"C:\Program Files"), "WindowsPowerShell", "Modules"),
+            os.path.join(sysroot, "System32", "WindowsPowerShell", "v1.0", "Modules")])
     if IS_WIN:
         cmd = ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-File",
                os.path.join(install_dir, "om-setup.ps1")]
