@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import update_core as core
 
-APP_VERSION = "1.0.2"
+APP_VERSION = "1.0.3"
 THEMES = {   # same values as CHECK VIDEO (engine/qc_gui.py)
     "dark": dict(BG="#0f0f10", PANEL="#18181b", LINE="#2a2a2e", TEXT="#ececee", MUTED="#8b8b93", ORANGE="#f26b1d",
                  ORANGE_DARK="#c4530f", INK="#1b1b1b", GREEN="#3ecf8e", AMBER="#f5a524", RED="#ff5a4e",
