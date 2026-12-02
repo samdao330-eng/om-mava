@@ -16,12 +16,18 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Updater flow
+      - name: Updater flow (machine without Node or Python, like a fresh editor PC)
         shell: pwsh
         env:
           PYTHONIOENCODING: utf-8
           PYTHONUTF8: "1"
-        run: python -I -B updater/tests/windows_flow.py "D:\MAVA OM"
+          UV_PYTHON_PREFERENCE: only-managed   # om-setup must fetch Python itself, not reuse the runner's
+        run: |
+          $py = (Get-Command python).Source
+          $env:Path = ($env:Path -split ';' | Where-Object { $_ -notmatch 'nodejs|\\node' }) -join ';'
+          if (Get-Command node -ErrorAction SilentlyContinue) { throw "node still on PATH" }
+          & $py -I -B updater/tests/windows_flow.py "D:\MAVA OM"
+          if ($LASTEXITCODE) { exit $LASTEXITCODE }
       - name: Updater log
         if: always()
         shell: pwsh
