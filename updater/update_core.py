@@ -1,6 +1,6 @@
 """OM MAVA Updater core: list OpenMontage releases on GitHub, download one, check it, install it into the
-editor's OpenMontage folder, keep the last few versions on the machine for rollback. Standard library only
-(the app ships Python without extra packages).
+editor's OpenMontage folder, keep the last few versions on the machine for rollback. Standard library only, plus truststore vendored in
+_vendor/ (Windows certificate check; the app ships Python without extra packages).
 
 Release format (made by `release/tools-dong-goi/dong_goi.py phat-hanh` on the master OM): tag `v<VERSION>`, asset
 `om-mava-<VERSION>.zip` (OM without keys, films, logs), its SHA-256 in the asset's `digest` field or as a `sha256: <hex>` line in the
@@ -9,14 +9,14 @@ release notes. A download whose hash does not match is thrown away, never instal
 Runs on macOS, Windows and Ubuntu. Machine files (macOS ~/Library/Application Support/OMMavaUpdater,
 Windows %APPDATA%/OMMavaUpdater, Linux ~/.config/om-mava-updater):
   config.json   install folder, how many versions to keep, cached release list
-  token         GitHub token typed in Cài đặt, read-only on the repo (file mode 600). Without it the app uses
-                the token build-app.sh put inside the app (bundled_token) — never in git
+  token         optional GitHub token typed in Cài đặt (file mode 600). The repo is public, so the app works
+                without one; a token only lifts GitHub's limit of 60 requests an hour per network
   versions/<v>  unpacked versions kept for rollback        logs/updater.log
 Install folder: `.om_mava_updater.json` = the version installed + its file list, so the next update can remove
 files that a newer version dropped. Files the release does not carry (whisper model, logchat.md, the venv
 outside) are never touched.
 """
-import datetime, hashlib, json, os, re, shutil, subprocess, sys, tempfile, threading, urllib.error
+import datetime, hashlib, json, os, re, shutil, ssl, subprocess, sys, tempfile, threading, urllib.error
 import urllib.parse, urllib.request, zipfile
 
 REPO = "samdao330-eng/om-mava"
@@ -30,7 +30,6 @@ else:
     HOME = os.path.join(os.environ.get("XDG_CONFIG_HOME") or os.path.expanduser("~/.config"), "om-mava-updater")
 CONFIG = os.path.join(HOME, "config.json")
 TOKEN_FILE = os.path.join(HOME, "token")
-BUNDLED_TOKEN = os.path.join(os.path.dirname(os.path.abspath(__file__)), "bundled_token")
 VERSIONS = os.path.join(HOME, "versions")
 LOG = os.path.join(HOME, "logs", "updater.log")
 STATE_NAME = ".om_mava_updater.json"
@@ -77,12 +76,12 @@ def _read(path):
 
 
 def token_source():
-    """"user" (typed on this machine), "bundled" (shipped inside the app) or None."""
-    return "user" if _read(TOKEN_FILE) else "bundled" if _read(BUNDLED_TOKEN) else None
+    """"user" (typed on this machine) or None (public access, no token)."""
+    return "user" if _read(TOKEN_FILE) else None
 
 
 def token():
-    return _read(TOKEN_FILE) or _read(BUNDLED_TOKEN)
+    return _read(TOKEN_FILE)
 
 
 def save_token(t):
@@ -101,39 +100,58 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+def _ssl_context():
+    """Windows: verify certificates the way the browser does (truststore -> Windows CryptoAPI). Python's own check
+    only sees root certificates already in the local store, but Windows downloads missing roots on demand, so a
+    fresh machine fails with CERTIFICATE_VERIFY_FAILED while Edge/Chrome open GitHub fine. Antivirus or company
+    certificates trusted by Windows are accepted the same way. Elsewhere, or if truststore cannot load: default."""
+    if IS_WIN:
+        vendor = os.path.join(os.path.dirname(os.path.abspath(__file__)), "_vendor")
+        if vendor not in sys.path:
+            sys.path.insert(0, vendor)
+        try:
+            import truststore
+            return truststore.SSLContext(ssl.PROTOCOL_TLS_CLIENT)
+        except Exception as e:                     # never block an update over this: fall back, note why
+            log(f"truststore unavailable ({e}); using Python's certificate check")
+    return ssl.create_default_context()
+
+
+_SSL = None
+
+
 def clear_token():
-    """Drop the token typed on this machine, so the app uses the one built into it again."""
+    """Drop the token typed on this machine; the app goes back to public access."""
     try:
         os.remove(TOKEN_FILE)
     except OSError:
         pass
 
 
-def _request(url, accept="application/vnd.github+json", auth=True, timeout=15, use_bundled=False):
+def _request(url, accept="application/vnd.github+json", auth=True, timeout=15):
+    """auth=True sends the typed token when there is one; the public repo needs none."""
     headers = {"Accept": accept, "User-Agent": "om-mava-updater", "X-GitHub-Api-Version": "2022-11-28"}
-    tok = _read(BUNDLED_TOKEN) if use_bundled else token()
-    if auth:
-        if not tok:
-            raise UpdateError("Chưa có token GitHub — bấm Cài đặt để nhập")
+    tok = token() if auth else None
+    if tok:
         headers["Authorization"] = f"Bearer {tok}"
-    opener = urllib.request.build_opener(_NoRedirect)
+    global _SSL
+    if _SSL is None:
+        _SSL = _ssl_context()
+    opener = urllib.request.build_opener(_NoRedirect, urllib.request.HTTPSHandler(context=_SSL))
     try:
         return opener.open(urllib.request.Request(url, headers=headers), timeout=timeout)
     except urllib.error.HTTPError as e:
         if e.code in (301, 302, 303, 307, 308) and e.headers.get("Location"):
             return _request(e.headers["Location"], accept="*/*", auth=False, timeout=timeout)
-        if e.code in (401, 403, 404) and auth and not use_bundled and token_source() == "user" \
-                and _read(BUNDLED_TOKEN):
-            # The token typed in Cài đặt is wrong or lacks access: forget it and use the app's own one.
-            log(f"typed token refused ({e.code}); falling back to the bundled token")
+        if e.code in (401, 403, 404) and tok:
+            # The token typed in Cài đặt is wrong or expired: forget it and use public access.
+            log(f"typed token refused ({e.code}); continuing without a token")
             clear_token()
-            return _request(url, accept=accept, auth=auth, timeout=timeout, use_bundled=True)
-        if e.code in (401, 403):
-            if use_bundled or token_source() == "bundled":
-                raise UpdateError("Token có sẵn trong app đã hết hạn / bị thu hồi — xin bản OM MAVA Updater mới")
-            raise UpdateError("Token GitHub sai, hết hạn hoặc không có quyền đọc repo")
+            return _request(url, accept=accept, auth=auth, timeout=timeout)
+        if e.code in (403, 429):
+            raise UpdateError("GitHub tạm giới hạn lượt kiểm tra từ mạng này — đợi ít phút rồi bấm Làm mới")
         if e.code == 404:
-            raise UpdateError("Không thấy repo / bản phát hành (token có quyền repo này chưa?)")
+            raise UpdateError("Không thấy repo / bản phát hành trên GitHub")
         raise UpdateError(f"GitHub trả lỗi {e.code}")
     except (urllib.error.URLError, OSError) as e:
         raise UpdateError(f"Không kết nối được GitHub ({getattr(e, 'reason', e)})")

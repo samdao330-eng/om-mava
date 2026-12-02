@@ -1,0 +1,28 @@
+name: updater-windows
+# Full editor flow of OM MAVA Updater on a clean Windows machine, no token: list -> download -> install ->
+# om-setup.ps1 (Cài công cụ) -> tools OK -> OM python -> window. Must be green before building an installer.
+on:
+  push:
+    paths: ["updater/**", "tools-dong-goi/om-setup.ps1", ".github/workflows/updater-windows.yml"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Updater flow
+        shell: pwsh
+        env:
+          PYTHONIOENCODING: utf-8
+          PYTHONUTF8: "1"
+        run: python -I -B updater/tests/windows_flow.py "D:\MAVA OM"
+      - name: Updater log
+        if: always()
+        shell: pwsh
+        run: Get-Content "$env:APPDATA\OMMavaUpdater\logs\updater.log" -Tail 200 -ErrorAction SilentlyContinue

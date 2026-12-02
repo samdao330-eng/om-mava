@@ -14,16 +14,7 @@ mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources/app/fonts"
 
 cp "$SRC/update_core.py" "$SRC/updater_gui.py" "$SRC/mark.png" "$APP/Contents/Resources/app/"
 cp "$SRC"/fonts/Inter-*.ttf "$SRC/fonts/Inter-LICENSE.txt" "$APP/Contents/Resources/app/fonts/"
-# read-only GitHub token shipped inside the app, so editors need not type one. Taken from this machine (the one
-# saved in the app's Cài đặt, or MAVA_UPDATER_TOKEN_FILE); never printed, never in git. Share the DMG in-house only.
-TOKEN_SRC="${OM_MAVA_UPDATER_TOKEN_FILE:-$HOME/Library/Application Support/OMMavaUpdater/token}"
-if [ -s "$TOKEN_SRC" ]; then
-  cp "$TOKEN_SRC" "$APP/Contents/Resources/app/bundled_token"
-  chmod 644 "$APP/Contents/Resources/app/bundled_token"
-  echo "Có token đóng kèm (lấy từ $TOKEN_SRC)"
-else
-  echo "warning: không có $TOKEN_SRC — app không kèm token, editor phải tự nhập trong Cài đặt"
-fi
+rsync -a --exclude '._*' --exclude '__pycache__' "$SRC/_vendor" "$APP/Contents/Resources/app/"
 cp -R "$VENDOR/python" "$APP/Contents/Resources/"
 cat > "$APP/Contents/MacOS/om-mava-updater" <<'SH'
 #!/bin/zsh

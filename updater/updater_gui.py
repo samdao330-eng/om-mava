@@ -10,7 +10,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)
 import update_core as core
 
-APP_VERSION = "1.0.1"
+APP_VERSION = "1.0.2"
 THEMES = {   # same values as CHECK VIDEO (engine/qc_gui.py)
     "dark": dict(BG="#0f0f10", PANEL="#18181b", LINE="#2a2a2e", TEXT="#ececee", MUTED="#8b8b93", ORANGE="#f26b1d",
                  ORANGE_DARK="#c4530f", INK="#1b1b1b", GREEN="#3ecf8e", AMBER="#f5a524", RED="#ff5a4e",
@@ -162,9 +162,8 @@ class App:
         tk.Label(titles, text=f"Updater · đang dùng {('v' + current) if current else '—'}", bg=C["BG"], fg=C["MUTED"],
                  font=(FONT, 11)).pack(anchor="w", pady=(2, 0))
         Button(head, "Cài đặt", self.settings).pack(side="right")
-        src = core.token_source()
-        tag(head, {"user": "Token riêng", "bundled": "Đã kết nối"}.get(src, "Chưa có token"),
-            C["TAG_USE"] if src else C["TAG_NEW"]).pack(side="right", padx=8)
+        if core.token_source():
+            tag(head, "Token riêng", C["TAG_USE"]).pack(side="right", padx=8)
         tk.Frame(self.root, bg=C["LINE"], height=1).pack(fill="x")
 
         foot = tk.Frame(self.root, bg=C["FOOT"])
@@ -202,7 +201,7 @@ class App:
             if install:
                 Button(b, "Cài", lambda: self.apply(newest), primary=True).pack(side="right")
         else:
-            t, sub = "Chưa có danh sách phiên bản", "Nhập token GitHub trong Cài đặt rồi bấm Làm mới"
+            t, sub = "Chưa có danh sách phiên bản", "Kiểm tra mạng rồi bấm Làm mới"
         left = tk.Frame(b, bg=C["PANEL"])
         left.pack(side="left", fill="x", expand=True)
         tk.Label(left, text=t, bg=C["PANEL"], fg=C["TEXT"], font=(FONT, 13, "bold"), anchor="w").pack(fill="x")
@@ -353,9 +352,8 @@ class App:
             self.checked_at = time.strftime("%H:%M")
             self.message = None
             self.build()
-        if core.token():
-            self.say("Đang kiểm tra bản mới…")
-            self.work(core.fetch_releases, got)
+        self.say("Đang kiểm tra bản mới…")
+        self.work(core.fetch_releases, got)
 
     def apply(self, rel):
         install = self.cfg.get("install_dir")
@@ -414,10 +412,10 @@ class App:
         win = tk.Toplevel(self.root, bg=C["BG"], padx=20, pady=16)
         win.title("Cài đặt")
         win.transient(self.root)
-        tk.Label(win, text="Token GitHub (chỉ đọc repo om-mava)", bg=C["BG"], fg=C["TEXT"],
+        tk.Label(win, text="Token GitHub (không bắt buộc)", bg=C["BG"], fg=C["TEXT"],
                  font=(FONT, 13, "bold")).pack(anchor="w")
-        tk.Label(win, text="Không bắt buộc: app đã có sẵn token. Nhập để dùng token riêng; để trống = giữ như cũ;\n"
-                 "gõ chữ xoa rồi Lưu = bỏ token riêng, dùng lại token có sẵn trong app.", bg=C["BG"], fg=C["MUTED"],
+        tk.Label(win, text="App không cần token. Chỉ nhập khi app báo GitHub giới hạn lượt kiểm tra; để trống = giữ như cũ;\n"
+                 "gõ chữ xoa rồi Lưu = bỏ token đã nhập.", bg=C["BG"], fg=C["MUTED"],
                  font=(FONT, 11)).pack(anchor="w", pady=(2, 8))
         ent = tk.Entry(win, show="•", width=48, bg=C["PANEL"], fg=C["TEXT"], insertbackground=C["TEXT"],
                        relief="flat", highlightthickness=1, highlightbackground=C["LINE"], font=(FONT, 11))
