@@ -3,6 +3,9 @@
 # ffmpeg (BtbN, kiểm SHA-256), Node (nodejs.org, kiểm SHA-256), uv (astral) tải vào %USERPROFILE%\.openmontage\tools
 # và thêm vào PATH của người dùng. Máy đã có sẵn thì dùng luôn. Không đụng .env đã có, projects\ hay phim.
 $ErrorActionPreference = 'Stop'
+# UTF-8 out, so the Updater (reads the pipe as UTF-8) shows Vietnamese instead of 'C?ng c?'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false
+$OutputEncoding = [Console]::OutputEncoding
 $ProgressPreference = 'SilentlyContinue'
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 Set-Location -LiteralPath $PSScriptRoot
@@ -27,7 +30,11 @@ function Check-Sha($file, $want) {
   $got = (Get-FileHash -Algorithm SHA256 -LiteralPath $file).Hash.ToLower()
   if ($got -ne $want.ToLower()) { Remove-Item -Force $file; throw "Sai mã SHA-256: $file — bỏ, không cài" }
 }
-function Get-Text($url) { (Invoke-WebRequest -UseBasicParsing -Uri $url).Content }
+function Get-Text($url) {
+  # Windows PowerShell 5.1 returns bytes, not text, for application/octet-stream (BtbN's checksums.sha256)
+  $c = (Invoke-WebRequest -UseBasicParsing -Uri $url).Content
+  if ($c -is [byte[]]) { [Text.Encoding]::UTF8.GetString($c) } else { $c }
+}
 function Node-Major { try { [int]((& node -v) -replace '^v(\d+).*', '$1') } catch { 0 } }
 
 # đường dẫn công cụ đã cài trước đó (lần chạy khác)

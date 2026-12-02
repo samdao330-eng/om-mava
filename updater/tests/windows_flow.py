@@ -41,9 +41,21 @@ t = time.time()
 core.download(newest, lambda d, n: None)
 print(f"ok in {time.time() - t:.0f}s")
 
-step(f"install + om-setup into {INSTALL}")
-t = time.time()
+step(f"install into {INSTALL}")
+real_setup, core.run_setup = core.run_setup, lambda *a, **k: None
 core.install(newest["version"], INSTALL, on_line=lambda s: print("  ", s, flush=True))
+core.run_setup = real_setup
+# test the om-setup.ps1 in this repo (the one the next OM release will carry), saved the way releases ship it
+if core.IS_WIN:
+    repo_ps1 = os.path.join(os.path.dirname(APP), "tools-dong-goi", "om-setup.ps1")
+    with open(repo_ps1, encoding="utf-8") as f:
+        text = f.read()
+    with open(os.path.join(INSTALL, "om-setup.ps1"), "w", encoding="utf-8-sig", newline="") as f:
+        f.write(text)
+
+step("om-setup (Cài công cụ)")
+t = time.time()
+core.run_setup(INSTALL, lambda s: print("  ", s, flush=True))
 print(f"ok in {time.time() - t:.0f}s")
 
 step("tools")
